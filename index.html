@@ -1,187 +1,1262 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Aidan M. Stevens | Executive Portfolio</title>
-  
-  <!-- Font Awesome 6 Icons -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  
-  <!-- Google Fonts: Plus Jakarta Sans -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  
-  <!-- Custom Styles -->
-  <link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assistant</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#07090c">
+<link rel="apple-touch-icon" href="icon-192.png">
+<!--
+  =====================================================================
+  PERSONAL ASSISTANT HOME SCREEN
+  One file. No install. Open it in Edge (start-assistant.cmd does this).
+
+  How this file is organized (top to bottom):
+    1. <style>   -> how everything LOOKS (colors, layout, fonts)
+    2. <body>    -> WHAT is on the screen (name, ring, caption, settings)
+    3. <script>  -> what everything DOES (talking, animation, saving settings)
+
+  Safe things to edit by hand:
+    - The colors in :root below (--accent is the blue).
+    - DEFAULTS in the script (default greeting, your name).
+  Everything else can be changed from the gear icon on screen.
+  =====================================================================
+-->
+<style>
+  /* ---------- 1. COLORS & BASICS ---------- */
+  :root{
+    --bg:#07090c;              /* near-black background */
+    --panel:#0d1116;           /* settings panel */
+    --line:rgba(160,175,190,.22);
+    --silver:#c9d1d9;
+    --dim:#6b7580;
+    --accent:#3fa9ff;          /* the blue. Change this to recolor everything */
+  }
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--silver);
+    font-family:Bahnschrift,"Segoe UI",system-ui,sans-serif;overflow:hidden}
+
+  /* background image (set in settings) + dark shade on top of it */
+  #bg{position:fixed;inset:0;background-size:cover;background-position:center;opacity:.45}
+  #shade{position:fixed;inset:0;
+    background:radial-gradient(ellipse at 65% 50%,rgba(7,9,12,.2),rgba(7,9,12,.85) 70%)}
+
+  /* HUD corner brackets */
+  .c{position:fixed;width:42px;height:42px;border:1px solid var(--line)}
+  .tl{top:22px;left:22px;border-right:0;border-bottom:0}
+  .tr{top:22px;right:22px;border-left:0;border-bottom:0}
+  .bl{bottom:22px;left:22px;border-right:0;border-top:0}
+  .br{bottom:22px;right:22px;border-left:0;border-top:0}
+
+  .tag{font-size:11px;letter-spacing:.28em;color:var(--dim);text-transform:uppercase}
+  #status{position:fixed;top:30px;left:76px}
+  #status b{display:inline-block;width:7px;height:7px;border-radius:50%;
+    background:var(--accent);margin-right:8px;box-shadow:0 0 8px var(--accent);
+    animation:blink 2.4s infinite}
+  @keyframes blink{50%{opacity:.25}}
+
+  /* ---------- 2. LAYOUT: name on the left, ring on the right ---------- */
+  main{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    gap:5vw;padding:0 6vw}
+  .left{flex:0 0 auto}
+  #nameText{font-size:clamp(40px,6.5vw,116px);font-weight:300;letter-spacing:.14em;
+    margin:12px 0 8px;line-height:1.05;white-space:nowrap;display:inline-block;padding-right:.1em;
+    background:linear-gradient(180deg,#f2f6f9 10%,#7d8792 95%);
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .rule{height:1px;background:linear-gradient(90deg,var(--line),transparent);margin:14px 0}
+  #clock{font-size:clamp(18px,2vw,26px);letter-spacing:.08em}
+  #date{margin-top:6px}
+
+  .right{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;
+    width:min(44vw,66vh)}
+  #ring{width:100%;aspect-ratio:1;cursor:pointer;display:block}
+
+  /* the speech bubble under the ring */
+  #bubble{position:relative;margin-top:6px;max-width:100%;min-width:60%;
+    padding:16px 22px;border:1px solid var(--line);background:rgba(13,17,22,.78);
+    font-size:clamp(15px,1.5vw,21px);line-height:1.45;text-align:center;
+    opacity:0;transform:translateY(8px);transition:opacity .4s,transform .4s}
+  #bubble.show{opacity:1;transform:none}
+  #bubble::before{content:"";position:absolute;top:-7px;left:50%;width:12px;height:12px;
+    background:inherit;border-left:1px solid var(--line);border-top:1px solid var(--line);
+    transform:translateX(-50%) rotate(45deg)}
+  .w{opacity:.18;transition:opacity .15s,color .15s}
+  .w.on{opacity:1;color:#fff}
+
+  /* the WAKE button (only appears if the browser blocked sound at startup) */
+  #wake{position:fixed;z-index:25;inset:0;display:none;align-items:center;justify-content:center;
+    background:rgba(7,9,12,.55)}
+  #wake.show{display:flex}
+  #wakeBtn{font:inherit;font-size:20px;letter-spacing:.3em;color:#fff;cursor:pointer;
+    padding:18px 42px;background:transparent;border:1px solid var(--accent);
+    box-shadow:0 0 24px rgba(63,169,255,.35)}
+
+  /* gear button + settings panel */
+  #gear{position:fixed;z-index:28;top:24px;right:72px;background:none;border:0;color:var(--dim);
+    font-size:22px;cursor:pointer}
+  #gear:hover{color:var(--silver)}
+  #settings{position:fixed;z-index:30;inset:0;display:none;align-items:center;justify-content:center;
+    background:rgba(0,0,0,.6)}
+  #settings.show{display:flex}
+  .panel{background:var(--panel);border:1px solid var(--line);padding:26px 28px;
+    width:min(520px,90vw);max-height:88vh;overflow:auto}
+  .panel h2{margin:0 0 18px;font-weight:400;letter-spacing:.2em;font-size:15px}
+  .panel label{display:block;margin:14px 0 6px}
+  .panel input[type=text],.panel input[type=password],.panel textarea,.panel select{width:100%;box-sizing:border-box;
+    background:#07090c;color:var(--silver);border:1px solid var(--line);padding:9px;
+    font:inherit;font-size:14px}
+  .panel textarea{height:78px;resize:vertical}
+  .hint{font-size:12px;color:var(--dim);margin-top:4px}
+  .row{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
+  .panel button{font:inherit;font-size:13px;letter-spacing:.15em;cursor:pointer;
+    padding:9px 16px;background:transparent;color:var(--silver);border:1px solid var(--line)}
+  .panel button.primary{border-color:var(--accent);color:#fff}
+  #bgPreview{margin-top:8px;height:60px;background-size:cover;background-position:center;
+    border:1px solid var(--line);display:none}
+
+  @media (max-width:800px){ main{flex-direction:column;gap:2vh} .right{width:min(80vw,50vh)} }
+</style>
 </head>
 <body>
+  <!-- ---------- WHAT IS ON THE SCREEN ---------- -->
+  <div id="bg"></div><div id="shade"></div>
+  <div class="c tl"></div><div class="c tr"></div><div class="c bl"></div><div class="c br"></div>
+  <div id="status" class="tag"><b></b>System online</div>
+  <button id="gear" title="Settings" aria-label="Settings">&#9881;</button>
 
-  <div class="ambient-glow glow-1"></div>
-  <div class="ambient-glow glow-2"></div>
-
-  <main class="page-container">
-
-    <!-- 1. Hero / Executive Bio Card -->
-    <section class="card hero-card">
-      <div class="avatar-wrapper">
-        <div class="avatar-ring"></div>
-        <img src="headshot.jpg" alt="Aidan M. Stevens" class="avatar-img">
-      </div>
-
-      <div class="status-pill">
-        <span class="live-dot"></span>
-        <span class="status-text">Incoming Deloitte Audit Intern</span>
-      </div>
-
-      <h1 class="hero-name">Aidan M. Stevens</h1>
-      
-      <div class="hero-titles">
-        <p class="hero-role">Student Coordinator – Financial Services</p>
-        <p class="hero-company">Texas A&M Transportation Institute (TTI)</p>
-      </div>
-
-      <!-- Mays Business School Ribbon -->
-      <div class="mays-badge">
-        <div class="mays-icon">
-          <i class="fa-solid fa-graduation-cap"></i>
-        </div>
-        <div class="mays-details">
-          <div class="mays-school">Texas A&M University — Mays Business School</div>
-          <div class="mays-degree">B.B.A. Accounting & M.S. Management Information Systems</div>
-          <div class="mays-meta">PPA Tech Track • Dec 2028 • <span class="highlight">3.70 GPA</span></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 2. Primary CTAs & Contact Grid -->
-    <section class="actions-section">
-      <!-- Full-Width Primary Action -->
-      <a href="aidan-stevens.vcf" class="btn btn-primary" download>
-        <i class="fa-solid fa-address-card"></i>
-        <span>Save Contact Card</span>
-      </a>
-
-      <!-- 2x2 Balanced Action Grid -->
-      <div class="action-grid">
-        <!-- Resume link with cache-buster parameter -->
-        <a href="resume.pdf?v=2026.1" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">
-          <i class="fa-regular fa-file-pdf"></i>
-          <span>Resume</span>
-        </a>
-
-        <a href="https://www.linkedin.com/in/aidan-m-stevens112/" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">
-          <i class="fa-brands fa-linkedin"></i>
-          <span>LinkedIn</span>
-        </a>
-
-        <a href="mailto:aidanstevens112@gmail.com" class="btn btn-secondary">
-          <i class="fa-regular fa-envelope"></i>
-          <span>Email</span>
-        </a>
-
-        <a href="tel:+12103890122" class="btn btn-secondary">
-          <i class="fa-solid fa-phone"></i>
-          <span>(210) 389-0122</span>
-        </a>
-      </div>
-    </section>
-
-    <!-- 3. Experience & Career Milestones -->
-    <section class="section-container">
-      <h2 class="section-title">Experience & Milestones</h2>
-      
-      <div class="experience-grid">
-        <!-- Deloitte Card -->
-        <div class="card experience-card">
-          <div class="card-header">
-            <div class="company-brand deloitte-brand">
-              <i class="fa-solid fa-briefcase"></i>
-              <span>Deloitte</span>
-            </div>
-            <span class="badge badge-deloitte">Winter 2028</span>
-          </div>
-          <h3 class="role-title">Incoming Audit & Assurance Intern</h3>
-          <div class="role-location"><i class="fa-solid fa-location-dot"></i> Houston, TX</div>
-          <p class="card-desc">
-            Accepted offer for Winter 2028 audit engagement rotation within commercial audit practice teams.
-          </p>
-        </div>
-
-        <!-- TTI Card -->
-        <div class="card experience-card">
-          <div class="card-header">
-            <div class="company-brand tti-brand">
-              <i class="fa-solid fa-building-columns"></i>
-              <span>TTI</span>
-            </div>
-            <span class="badge badge-active">Present</span>
-          </div>
-          <h3 class="role-title">Student Coordinator – Financial Services</h3>
-          <div class="role-location"><i class="fa-solid fa-location-dot"></i> Bryan / College Station, TX</div>
-          <p class="card-desc">
-            Audited monthly state computer leasing reports, developed automated inventory reconciliation tools, and oversaw RFID asset certification for TxDOT compliance.
-          </p>
-        </div>
-      </div>
-
-      <!-- Leadership / Honors -->
-      <div class="card leadership-card">
-        <div class="leadership-item">
-          <div class="bullet-dot aggie-red"></div>
-          <div>
-            <div class="leadership-title">Aggie Accounting Association</div>
-            <div class="leadership-subtitle">Competitive admission cohort • Mays Business School</div>
-          </div>
-        </div>
-        <div class="leadership-item">
-          <div class="bullet-dot maroon-dim"></div>
-          <div>
-            <div class="leadership-title">MOVE Texas</div>
-            <div class="leadership-subtitle">Assistant Treasurer • Financial administration & resource oversight</div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 4. Core Competencies & Tooling -->
-    <section class="section-container">
-      <h2 class="section-title">Specialized Tooling & Systems</h2>
-      <div class="skills-wrapper">
-        <div class="card skills-card">
-          <span class="skill-category">ERP & Technology</span>
-          <div class="pills-grid">
-            <span class="pill">Oracle</span>
-            <span class="pill">FAMIS</span>
-            <span class="pill">JaggaerPay</span>
-            <span class="pill">AggieBuy</span>
-            <span class="pill">Laserfiche</span>
-            <span class="pill">Canopy</span>
-            <span class="pill">Advanced Excel</span>
-          </div>
-        </div>
-
-        <div class="card skills-card">
-          <span class="skill-category">Accounting & Compliance</span>
-          <div class="pills-grid">
-            <span class="pill">U.S. GAAP</span>
-            <span class="pill">Financial Statement Analysis</span>
-            <span class="pill">Asset Reconciliation</span>
-            <span class="pill">TxDOT Compliance</span>
-            <span class="pill">General Ledger</span>
-            <span class="pill">AP Vouchers</span>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 5. Micro Footer -->
-    <footer class="footer">
-      <p>Aidan M. Stevens • College Station & San Antonio, TX</p>
-    </footer>
-
+  <main>
+    <div class="left">
+      <div id="logoSlot"></div>
+      <div class="tag" id="sub">Personal assistant // Config 01</div>
+      <h1 id="nameText">UNNAMED</h1>
+      <div class="rule"></div>
+      <div id="clock">--:--</div>
+      <div id="date" class="tag">----</div>
+    </div>
+    <div class="right">
+      <canvas id="ring" title="Click to hear the greeting again"></canvas>
+      <div id="bubble" aria-live="polite"></div>
+    </div>
   </main>
 
+  <div id="wake"><button id="wakeBtn">WAKE</button></div>
+
+  <div id="settings">
+    <div class="panel">
+      <h2>SETTINGS</h2>
+      <label for="sName">Assistant name</label>
+      <input id="sName" type="text" placeholder="Leave blank for UNNAMED">
+      <label for="sUser">Your name</label>
+      <input id="sUser" type="text">
+      <label for="sGreet">Greeting</label>
+      <textarea id="sGreet"></textarea>
+      <div class="hint">Fill-ins: {greet} = Good morning/afternoon/evening, {user}, {name}, {time}, {day}</div>
+      <label for="sVoice">Voice</label>
+      <select id="sVoice"></select>
+      <div class="hint">"Natural" voices sound best but need internet.</div>
+      <label for="sRate">Speaking speed: <span id="rateVal"></span></label>
+      <input id="sRate" type="range" min="0.7" max="1.4" step="0.05" style="width:100%">
+      <label style="display:flex;gap:8px;align-items:center;margin-top:20px">
+        <input id="sUseEl" type="checkbox"> Use ElevenLabs voice
+      </label>
+      <label for="sElKey">ElevenLabs API key</label>
+      <input id="sElKey" type="password" autocomplete="off" placeholder="Paste your key here (saved only on this computer)">
+      <label for="sElVoice">ElevenLabs Voice ID</label>
+      <input id="sElVoice" type="text" autocomplete="off" placeholder="e.g. 21m00Tcm4TlvDq8ikWAM">
+      <div class="hint">If ElevenLabs fails, it switches to the voice above and tells you why.</div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:20px">
+        <input id="sListen" type="checkbox"> Listen for wake word (hands-free)
+      </label>
+      <label for="sWake">Wake word</label>
+      <input id="sWake" type="text" autocomplete="off" placeholder="Leave blank to use the assistant's name">
+      <label for="sClaudeKey">Claude API key</label>
+      <input id="sClaudeKey" type="password" autocomplete="off" placeholder="Paste your key here (saved only on this computer)">
+      <label for="sHumor">Humor: <span id="humorVal"></span></label>
+      <input id="sHumor" type="range" min="0" max="100" step="5" style="width:100%">
+      <label for="sBlunt">Bluntness: <span id="bluntVal"></span></label>
+      <input id="sBlunt" type="range" min="0" max="100" step="5" style="width:100%">
+      <div class="hint">You can also just say "set humor to 60%".</div>
+      <label for="sCity">Home city (for weather)</label>
+      <input id="sCity" type="text" autocomplete="off" placeholder="College Station, TX">
+      <label for="sGClient">Google Client ID (for Calendar &amp; Gmail)</label>
+      <input id="sGClient" type="text" autocomplete="off" placeholder="....apps.googleusercontent.com">
+      <div class="row" style="margin-top:10px"><button id="gConnect" type="button">CONNECT GOOGLE</button></div>
+      <div class="hint" id="gState">Not connected.</div>
+      <label>Screens for "Daddy's home"</label>
+      <div class="row" style="margin-top:4px"><button id="scrSetup" type="button">SET UP SCREENS</button></div>
+      <div id="scrRows"></div>
+      <div class="hint" id="scrState">Click Set up screens with your monitors plugged in. Chrome will ask permission once.</div>
+      <label for="sBg">Background image</label>
+      <input id="sBg" type="file" accept="image/*">
+      <div id="bgPreview"></div>
+      <label for="sBgB">Background brightness: <span id="bgBVal"></span></label>
+      <input id="sBgB" type="range" min="0.1" max="1" step="0.05" style="width:100%">
+      <div class="row">
+        <button id="bgClear">REMOVE BACKGROUND</button>
+      </div>
+      <div class="row">
+        <button id="test">TEST GREETING</button>
+        <button id="save" class="primary">SAVE</button>
+        <button id="close">CLOSE</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* =====================================================================
+   3. WHAT EVERYTHING DOES
+   ===================================================================== */
+
+/* ---- The logo (original design: hexagon, segmented ring, blue dot) ---- */
+const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="44" height="44">
+  <polygon points="32,3 57,17.5 57,46.5 32,61 7,46.5 7,17.5" fill="#15191e" stroke="#8a939d" stroke-width="2"/>
+  <circle cx="32" cy="32" r="15" fill="none" stroke="#5b636d" stroke-width="3.5" stroke-dasharray="17.5 6.06" transform="rotate(-45 32 32)"/>
+  <rect x="27" y="27" width="10" height="10" fill="#c9d1d9" transform="rotate(45 32 32)"/>
+  <circle cx="32" cy="11" r="3" fill="#3fa9ff"/>
+</svg>`;
+document.getElementById('logoSlot').innerHTML = LOGO_SVG;
+// use the same logo as the little icon on the window/tab
+(function(){const l=document.createElement('link');l.rel='icon';
+  l.href='data:image/svg+xml,'+encodeURIComponent(LOGO_SVG);document.head.appendChild(l);})();
+
+/* ---- Settings: defaults, loading, saving ---- */
+const DEFAULTS = {
+  assistantName: "",
+  userName: "",
+  greeting: "{greet}, {user}. It's {time} on {day}. All systems are online. Try not to procrastinate tonight.",
+  voice: "",
+  rate: 1,
+  background: "",
+  bgBright: 0.85,
+  useEl: false,
+  claudeKey: "",
+  listen: false,
+  wakeWord: "",
+  homeCity: "College Station, TX",
+  gClientId: "",
+  screenMap: {},
+  humor: 50,
+  blunt: 95,
+  elKey: "",
+  elVoice: ""
+};
+const KEY = 'assistant.settings';
+function loadSettings(){
+  try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(KEY) || '{}')); }
+  catch(e){ return Object.assign({}, DEFAULTS); }
+}
+function saveSettings(){
+  try { localStorage.setItem(KEY, JSON.stringify(S)); return true; }
+  catch(e){ return false; }   // usually means the background image is too big
+}
+let S = loadSettings();
+
+function applySettings(){
+  const nm = (S.assistantName || '').trim();
+  document.getElementById('nameText').textContent = nm ? nm.toUpperCase() : 'UNNAMED';
+  document.title = nm || 'Assistant';
+  document.getElementById('bg').style.backgroundImage = S.background ? `url("${S.background}")` : 'none';
+  document.getElementById('bg').style.opacity = S.bgBright;
+}
+applySettings();
+
+/* ---- Clock ---- */
+function tick(){
+  const d = new Date();
+  document.getElementById('clock').textContent = d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+  document.getElementById('date').textContent =
+    d.toLocaleDateString([], {weekday:'long'}) + ' · ' + d.toLocaleDateString([], {month:'short', day:'numeric', year:'numeric'});
+}
+tick(); setInterval(tick, 1000);
+
+/* ---- Build the greeting text from the template ---- */
+function greetingText(template){
+  const d = new Date(), h = d.getHours();
+  const greet = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  return (template || S.greeting)
+    .replaceAll('{greet}', greet)
+    .replaceAll('{user}', S.userName || 'there')
+    .replaceAll('{name}', (S.assistantName || 'your assistant'))
+    .replaceAll('{time}', d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}))
+    .replaceAll('{day}', d.toLocaleDateString([], {weekday:'long'}));
+}
+
+/* ---- Voices (the free ones built into Windows/Edge) ---- */
+const synth = window.speechSynthesis;
+function allVoices(){ return synth ? synth.getVoices() : []; }
+function pickVoice(){
+  const vs = allVoices();
+  return vs.find(v => v.name === S.voice)
+      || vs.find(v => /natural/i.test(v.name) && /^en-US/i.test(v.lang))
+      || vs.find(v => /^en-US/i.test(v.lang))
+      || vs[0] || null;
+}
+function voicesReady(){
+  return new Promise(res => {
+    if (allVoices().length) return res();
+    let done = false; const fin = () => { if(!done){ done = true; res(); } };
+    if (synth) synth.onvoiceschanged = fin;
+    setTimeout(fin, 2000);
+  });
+}
+
+/* ---- Talking + the speech bubble ---- */
+let speaking = false;   // is it talking right now? (the ring watches this)
+let energy = 0;         // jumps up on every word -> makes the ring pulse
+let hideTimer = null;
+let speechId = 0;       // which greeting is the latest one
+const bubble = document.getElementById('bubble');
+
+function speakBrowser(text, onBlocked){
+  if (!synth) { showWords(text, true); return; }
+  synth.cancel();
+  clearTimeout(hideTimer);
+
+  // put each word in its own <span> so we can light them up one at a time
+  const words = text.split(/\s+/).filter(Boolean);
+  const spans = showWords(text, false);
+  const offsets = []; let p = 0;
+  for (const w of words){ p = text.indexOf(w, p); offsets.push(p); p += w.length; }
+
+  let shown = -1, gotBoundary = false, fallback = null, started = false;
+  const reveal = n => {
+    n = Math.min(n, words.length - 1);
+    if (n <= shown) return;
+    for (let k = shown + 1; k <= n; k++) spans[k].classList.add('on');
+    shown = n; energy = 1;
+  };
+
+  const u = new SpeechSynthesisUtterance(text);
+  const v = pickVoice(); if (v) u.voice = v;
+  u.rate = Number(S.rate) || 1;
+
+  u.onstart = () => {
+    started = true; speaking = true; bubble.classList.add('show');
+    // Some voices don't report word timing; if so, light words on a timer instead.
+    setTimeout(() => {
+      if (!gotBoundary && speaking){
+        let n = shown + 1;
+        fallback = setInterval(() => { reveal(n++); if (n >= words.length) clearInterval(fallback); }, 330 / u.rate);
+      }
+    }, 600);
+  };
+  u.onboundary = e => {
+    if (e.name && e.name !== 'word') return;
+    gotBoundary = true;
+    if (fallback){ clearInterval(fallback); fallback = null; }
+    let n = 0; while (n + 1 < offsets.length && offsets[n + 1] <= e.charIndex) n++;
+    reveal(n);
+  };
+  const finish = () => {
+    speaking = false; resumeListening(); clearInterval(fallback); reveal(words.length - 1);
+    hideTimer = setTimeout(() => bubble.classList.remove('show'), 8000);
+  };
+  u.onend = finish;
+  u.onerror = e => {
+    finish();
+    if (e.error === 'not-allowed' && onBlocked) onBlocked();
+  };
+
+  const myId = ++speechId;
+  synth.speak(u);
+  // If the browser silently refused to talk (sound blocked at startup), report it.
+  setTimeout(() => {
+    if (!started && onBlocked && myId === speechId){ synth.cancel(); onBlocked(); }
+  }, 2500);
+}
+
+
+/* ---- Which voice to use: ElevenLabs if set up, otherwise the free Windows voice ---- */
+function speak(text, onBlocked){
+  pauseListening();
+  if (S.useEl && S.elKey && S.elVoice && text.length <= 350){
+    speakEleven(text, onBlocked)
+      .catch(() => new Promise(r => setTimeout(r, 800)).then(() => speakEleven(text, onBlocked)))   // one automatic retry
+      .catch(err => {
+      speaking = false;
+      console.warn('[assistant] ElevenLabs failed:', err.message);
+      showWords('Voice service problem: ' + err.message + ' Using the built-in voice.', true);
+      setTimeout(() => speakBrowser(text, onBlocked), 2500);
+    });
+  } else {
+    speakBrowser(text, onBlocked);
+  }
+}
+
+/* ---- ElevenLabs voice: fetch audio + word timings, play it, sync the bubble and ring ---- */
+let audioCtx = null, currentAudio = null;
+async function speakEleven(text, onBlocked){
+  if (synth) synth.cancel();
+  if (currentAudio){ currentAudio.pause(); currentAudio = null; }
+  clearTimeout(hideTimer);
+  const myId = ++speechId;
+
+  const res = await fetch('https://api.elevenlabs.io/v1/text-to-speech/' + encodeURIComponent(S.elVoice) +
+    '/with-timestamps?output_format=mp3_44100_128', {
+    method: 'POST',
+    headers: { 'xi-api-key': S.elKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, model_id: 'eleven_v4' })   // same model as the ElevenLabs website; uses the voice's own saved settings
+  });
+  if (!res.ok){
+    const why = res.status === 401 ? 'the API key was rejected.'
+              : res.status === 404 ? 'that Voice ID was not found.'
+              : res.status === 429 ? 'out of credits or too many requests.'
+              : 'error ' + res.status + '.';
+    throw new Error(why);
+  }
+  const data = await res.json();
+  if (myId !== speechId) return;   // a newer greeting started meanwhile
+
+  // turn the audio into something playable
+  const bytes = Uint8Array.from(atob(data.audio_base64), c => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
+  const audio = new Audio(url); currentAudio = audio;
+
+  // listen to the real audio so the ring moves with the voice
+  let analyser = null, buf = null;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const src = audioCtx.createMediaElementSource(audio);
+    analyser = audioCtx.createAnalyser(); analyser.fftSize = 512;
+    src.connect(analyser); analyser.connect(audioCtx.destination);
+    buf = new Uint8Array(analyser.fftSize);
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  } catch (e) { analyser = null; }
+
+  // work out when each word starts
+  const words = text.split(/\s+/).filter(Boolean);
+  const spans = showWords(text, false);
+  const al = data.alignment || data.normalized_alignment;
+  const starts = []; let p = 0;
+  for (const w of words){
+    p = text.indexOf(w, p);
+    const t = al && al.character_start_times_seconds && al.character_start_times_seconds[p];
+    starts.push(typeof t === 'number' ? t : null);
+    p += w.length;
+  }
+
+  let shown = -1;
+  const reveal = n => {
+    n = Math.min(n, words.length - 1);
+    for (let k = shown + 1; k <= n; k++) spans[k].classList.add('on');
+    if (n > shown) shown = n;
+  };
+  const loop = () => {
+    if (currentAudio !== audio || audio.paused) return;
+    const t = audio.currentTime, dur = audio.duration || 1;
+    let n = -1;
+    for (let i = 0; i < words.length; i++){
+      const st = starts[i] !== null ? starts[i] : (i / words.length) * dur;
+      if (st <= t) n = i; else break;
+    }
+    reveal(n);
+    if (analyser){
+      analyser.getByteTimeDomainData(buf);
+      let sum = 0; for (let i = 0; i < buf.length; i++){ const v = (buf[i] - 128) / 128; sum += v * v; }
+      energy = Math.max(energy, Math.min(1, Math.sqrt(sum / buf.length) * 4));
+    } else { energy = 0.6; }
+    requestAnimationFrame(loop);
+  };
+
+  audio.onplay = () => { speaking = true; bubble.classList.add('show'); requestAnimationFrame(loop); };
+  audio.onended = () => {
+    speaking = false; resumeListening(); reveal(words.length - 1); URL.revokeObjectURL(url);
+    hideTimer = setTimeout(() => bubble.classList.remove('show'), 8000);
+  };
+  try { await audio.play(); }
+  catch (e) {
+    if (e.name === 'NotAllowedError' && onBlocked){ onBlocked(); return; }
+    throw new Error('could not play the audio.');
+  }
+}
+
+function showWords(text, allOn){
+  bubble.innerHTML = '';
+  const spans = text.split(/\s+/).filter(Boolean).map(w => {
+    const s = document.createElement('span'); s.className = 'w' + (allOn ? ' on' : '');
+    s.textContent = w + ' '; bubble.appendChild(s); return s;
+  });
+  if (allOn) bubble.classList.add('show');
+  return spans;
+}
+
+/* ---- WAKE button: backup if Windows/Edge blocked sound at startup ---- */
+const wake = document.getElementById('wake');
+function showWake(){ wake.classList.add('show'); }
+document.getElementById('wakeBtn').onclick = () => { wake.classList.remove('show'); speak(greetingText()); };
+
+/* ---- The animated ring ---- */
+const cv = document.getElementById('ring'), ctx = cv.getContext('2d');
+let level = 0, t = 0, orbit = -Math.PI / 2;
+function sizeCanvas(){
+  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  cv.width = Math.max(1, r.width * d); cv.height = Math.max(1, r.height * d);
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+}
+window.addEventListener('resize', sizeCanvas); sizeCanvas();
+
+function draw(){
+  const w = cv.clientWidth, h = cv.clientHeight, cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.30;
+  t += 0.016; energy *= 0.93;
+  const target = speaking ? Math.max(energy, 0.22 + 0.12 * Math.abs(Math.sin(t * 6.5))) : 0.05 + 0.03 * Math.sin(t * 1.4);
+  level += (target - level) * 0.12;
+  ctx.clearRect(0, 0, w, h);
+
+  // faint outer guide rings + tick marks
+  ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(160,175,190,.16)';
+  ctx.beginPath(); ctx.arc(cx, cy, R * 1.58, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([2, 6]); ctx.beginPath(); ctx.arc(cx, cy, R * 1.44, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+  for (let i = 0; i < 4; i++){
+    const a = i * Math.PI / 2;
+    ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * R * 1.52, cy + Math.sin(a) * R * 1.52);
+    ctx.lineTo(cx + Math.cos(a) * R * 1.66, cy + Math.sin(a) * R * 1.66); ctx.stroke();
+  }
+
+  // slowly rotating segmented arc
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(t * 0.18);
+  ctx.strokeStyle = 'rgba(63,169,255,.35)'; ctx.lineWidth = 2;
+  for (let i = 0; i < 3; i++){ ctx.beginPath(); ctx.arc(0, 0, R * 1.3, i * 2.094, i * 2.094 + 1.2); ctx.stroke(); }
+  ctx.restore();
+
+  // small orbiting circle that travels around the ring (faster while talking)
+  orbit += speaking ? 0.022 : 0.008;
+  const oR = R * 1.44;
+  for (let k = 8; k >= 1; k--){                       // fading trail behind it
+    const ta = orbit - k * 0.035;
+    ctx.fillStyle = `rgba(63,169,255,${0.05 * (9 - k)})`;
+    ctx.beginPath(); ctx.arc(cx + Math.cos(ta) * oR, cy + Math.sin(ta) * oR, 3.5 - k * 0.25, 0, Math.PI * 2); ctx.fill();
+  }
+  const ox = cx + Math.cos(orbit) * oR, oy = cy + Math.sin(orbit) * oR;
+  ctx.shadowColor = '#3fa9ff'; ctx.shadowBlur = 14;
+  ctx.strokeStyle = 'rgba(160,215,255,.95)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(ox, oy, 6, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#3fa9ff'; ctx.beginPath(); ctx.arc(ox, oy, 2.4, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // soft glow in the middle (brighter while talking)
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 1.1);
+  g.addColorStop(0, `rgba(63,169,255,${0.10 + level * 0.30})`); g.addColorStop(1, 'rgba(63,169,255,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R * 1.1, 0, Math.PI * 2); ctx.fill();
+
+  // the wavy rings: they ripple harder the louder "level" is
+  ctx.shadowColor = '#3fa9ff'; ctx.shadowBlur = 16;
+  for (let k = 0; k < 5; k++){
+    const amp = level * (1 - k * 0.13) * R * 0.22;
+    ctx.beginPath();
+    for (let a = 0; a <= Math.PI * 2 + 0.01; a += 0.03){
+      const r = R * (1 - k * 0.07) + amp * (0.6 * Math.sin(a * 5 + t * 2.2 + k) + 0.4 * Math.sin(a * 9 - t * 3.1 + k * 2));
+      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+      a === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = `rgba(${120 + k * 10},${195 + k * 8},255,${0.9 - k * 0.15})`;
+    ctx.lineWidth = Math.max(0.6, 2.2 - k * 0.35); ctx.stroke();
+  }
+  ctx.shadowBlur = 0;
+
+  // drifting particle dots
+  ctx.fillStyle = 'rgba(150,205,255,.55)';
+  for (let i = 0; i < 90; i++){
+    const a = i * 0.0698 + t * 0.05;
+    const r = R * 1.18 + Math.sin(i * 12.9898 + t * 1.3) * R * (0.05 + level * 0.12);
+    ctx.fillRect(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 1.4, 1.4);
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+/* Click the ring (or press Space) to hear the greeting again */
+cv.onclick = () => speak(greetingText());
+document.addEventListener('keydown', e => {
+  if (document.getElementById('settings').classList.contains('show')) return;
+  if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); speak(greetingText()); }
+});
+
+/* ---- Settings panel ---- */
+const $ = id => document.getElementById(id);
+const panel = $('settings');
+let pendingBg = null;
+
+function fillVoiceList(){
+  const sel = $('sVoice'); sel.innerHTML = '';
+  const chosen = pickVoice();
+  allVoices().filter(v => /^en/i.test(v.lang)).forEach(v => {
+    const o = document.createElement('option'); o.value = v.name; o.textContent = `${v.name} (${v.lang})`;
+    if (chosen && v.name === chosen.name) o.selected = true; sel.appendChild(o);
+  });
+}
+function openSettings(){
+  $('sName').value = S.assistantName; $('sUser').value = S.userName; $('sGreet').value = S.greeting;
+  $('sUseEl').checked = !!S.useEl; $('sElKey').value = S.elKey || ''; $('sElVoice').value = S.elVoice || '';
+  $('sBgB').value = S.bgBright; $('bgBVal').textContent = Math.round(S.bgBright*100) + '%';
+  $('sListen').checked = !!S.listen; $('sWake').value = S.wakeWord || ''; $('sClaudeKey').value = S.claudeKey || '';
+  $('sCity').value = S.homeCity || ''; $('sGClient').value = S.gClientId || ''; updateGState();
+  $('sHumor').value = S.humor; $('humorVal').textContent = S.humor + '%';
+  $('sBlunt').value = S.blunt; $('bluntVal').textContent = S.blunt + '%';
+  $('sRate').value = S.rate; $('rateVal').textContent = Number(S.rate).toFixed(2) + 'x';
+  pendingBg = null; showBgPreview(S.background); fillVoiceList(); panel.classList.add('show');
+}
+function showBgPreview(src){
+  const p = $('bgPreview'); p.style.display = src ? 'block' : 'none'; p.style.backgroundImage = src ? `url("${src}")` : 'none';
+}
+function readForm(){
+  S.assistantName = $('sName').value.trim(); S.userName = $('sUser').value.trim();
+  S.greeting = $('sGreet').value.trim() || DEFAULTS.greeting;
+  S.voice = $('sVoice').value; S.rate = Number($('sRate').value);
+  S.useEl = $('sUseEl').checked; S.elKey = $('sElKey').value.trim(); S.elVoice = $('sElVoice').value.trim();
+  S.bgBright = Number($('sBgB').value);
+  S.listen = $('sListen').checked; S.wakeWord = $('sWake').value.trim(); S.claudeKey = $('sClaudeKey').value.trim();
+  S.homeCity = $('sCity').value.trim() || 'College Station, TX'; S.gClientId = $('sGClient').value.trim();
+  S.humor = Number($('sHumor').value); S.blunt = Number($('sBlunt').value);
+  if (pendingBg !== null) S.background = pendingBg;
+}
+$('gear').onclick = openSettings;
+$('close').onclick = () => panel.classList.remove('show');
+$('sRate').oninput = () => { $('rateVal').textContent = Number($('sRate').value).toFixed(2) + 'x'; };
+$('test').onclick = () => { const keep = Object.assign({}, S); readForm(); speak(greetingText()); S = keep; };
+$('save').onclick = () => {
+  const before = Object.assign({}, S);
+  readForm();
+  if (!saveSettings()){
+    S = before;
+    alert('That background image is too large to save. Try a smaller image.');
+    return;
+  }
+  applySettings(); panel.classList.remove('show'); startListening();
+};
+$('sBgB').oninput = () => { $('bgBVal').textContent = Math.round($('sBgB').value*100) + '%'; document.getElementById('bg').style.opacity = $('sBgB').value; };
+$('sHumor').oninput = () => { $('humorVal').textContent = $('sHumor').value + '%'; };
+$('sBlunt').oninput = () => { $('bluntVal').textContent = $('sBlunt').value + '%'; };
+$('gConnect').onclick = async () => {
+  S.gClientId = $('sGClient').value.trim(); saveSettings();
+  $('gState').textContent = 'Opening Google sign-in…';
+  try { await gConnect(true); } catch(e){ $('gState').textContent = e.message; return; }
+  updateGState();
+};
+async function renderScreenRows(screens){
+  const box = $('scrRows'); box.innerHTML = '';
+  const names = { canvas: 'Canvas', claude: 'Claude', gmail: 'Gmail' };
+  for (const id of ['canvas', 'claude', 'gmail']){
+    const lab = document.createElement('label'); lab.textContent = names[id] + ' opens on:';
+    const sel = document.createElement('select'); sel.dataset.id = id;
+    screens.forEach(sc => { const o = document.createElement('option'); o.value = screenKey(sc); o.textContent = describeScreen(sc, screens);
+      if ((S.screenMap || {})[id] === o.value) o.selected = true; sel.appendChild(o); });
+    sel.onchange = () => { S.screenMap = Object.assign({}, S.screenMap, { [id]: sel.value }); saveSettings(); };
+    box.appendChild(lab); box.appendChild(sel);
+  }
+}
+$('scrSetup').onclick = async () => {
+  const screens = await getScreens(true);
+  if (!screens){ $('scrState').textContent = 'Chrome did not allow screen access. Click the icon in the address bar to allow "window management", then try again.'; return; }
+  if (screens.length < 2){ $('scrState').textContent = 'Only one screen detected. Plug in your monitors and click again.'; return; }
+  const keys = screens.map(screenKey);
+  const valid = S.screenMap && ['canvas','claude','gmail'].every(id => keys.includes(S.screenMap[id]));
+  if (!valid){ S.screenMap = defaultScreenMap(screens); saveSettings(); }
+  await renderScreenRows(screens);
+  $('scrState').textContent = `${screens.length} screens found. Change any dropdown if a site is on the wrong screen; it saves automatically.`;
+};
+$('bgClear').onclick = () => { pendingBg = ''; showBgPreview(''); };
+
+// Shrink the chosen background image so it fits in browser storage.
+$('sBg').onchange = e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  const img = new Image(), url = URL.createObjectURL(f);
+  img.onload = () => {
+    const scale = Math.min(1, 1920 / img.width), c = document.createElement('canvas');
+    c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    pendingBg = c.toDataURL('image/jpeg', 0.82); showBgPreview(pendingBg); URL.revokeObjectURL(url);
+  };
+  img.onerror = () => alert("Couldn't read that image. Try a JPG or PNG.");
+  img.src = url;
+};
+
+
+/* =====================================================================
+   TALKING TO THE ASSISTANT
+   - Listens for the wake word (needs the window open + internet).
+   - Sends what you said to Claude (cheap Haiku model) with the personality.
+   - Speaks the short answer back; long answers use the free voice.
+   ===================================================================== */
+const statusEl = document.getElementById('status');
+function setStatus(txt){ statusEl.innerHTML = '<b></b>' + txt; }
+
+function wakeName(){ return (S.wakeWord || S.assistantName || '').trim(); }
+
+function personality(){
+  const now = new Date();
+  return `You are ${S.assistantName || 'an unnamed assistant'}, ${S.userName || 'the user'}'s personal assistant, speaking out loud through a voice on his computer.
+Personality: dry, deadpan humor; blunt and direct; never flatter him or hype him up.
+Humor level: ${S.humor}% (0 = no jokes, 100 = a dry remark in most replies, but the useful part always comes first).
+Bluntness level: ${S.blunt}% (0 = gentle and diplomatic, 100 = as direct as possible). No setting changes honesty: never say anything false, say plainly when you are unsure.
+He is an accounting student (Texas A&M, audit track). For coursework, follow standard course methodology and don't round until the final answer.
+Your reply will be SPOKEN, so: 1 to 2 short sentences by default (under 40 words). No lists, no markdown, no emojis, no URLs. Only go longer if he explicitly asks for detail.
+You have tools: control his music (play/pause/skip/volume) and play playlists, albums or songs from his Apple Music library, open websites (in Chrome), open desktop apps by name, set timers, get the weather (his home city is ${S.homeCity}), search the web, and read (not send) his Google Calendar and Gmail. Use them when they help; don't ask permission for read-only lookups.
+When summarizing emails or events, give the gist in a sentence or two (who/what/when), never read full emails aloud unless asked. You cannot send emails, delete anything, or change his calendar. If a tool says Google is not connected, tell him to click Connect Google in the gear settings.
+Current local time: ${now.toLocaleString()}.`;
+}
+
+let history = [];   // the last few back-and-forths, so it remembers the conversation
+
+/* ---------- ABILITIES (tools the AI can use) ---------- */
+const TOOLS = [
+  { name: 'open_website', description: 'Open a website in a new browser tab. Use for requests like "open Canvas", "pull up Gmail", "go to YouTube". Shortcuts: canvas, gmail, calendar, howdy, youtube, apple music, spotify, google drive, chatgpt is not allowed. For anything else pass a domain or a search phrase.',
+    input_schema: { type: 'object', properties: { target: { type: 'string', description: 'Shortcut name, domain, or search phrase' } }, required: ['target'] } },
+  { name: 'set_timer', description: 'Set a countdown timer or reminder that speaks when done.',
+    input_schema: { type: 'object', properties: { minutes: { type: 'number' }, label: { type: 'string', description: 'What the timer is for' } }, required: ['minutes'] } },
+  { name: 'get_weather', description: 'Get current weather and the forecast. Defaults to his home city.',
+    input_schema: { type: 'object', properties: { location: { type: 'string', description: 'City, e.g. "Houston, TX". Omit for home city.' } } } },
+  { name: 'get_calendar_events', description: "Read upcoming events from his Google Calendar.",
+    input_schema: { type: 'object', properties: { days_ahead: { type: 'integer', description: '1 = today only, 7 = this week' } } } },
+  { name: 'get_recent_emails', description: 'Read a short list of his Gmail messages (sender, subject, snippet). Read-only.',
+    input_schema: { type: 'object', properties: { query: { type: 'string', description: 'Gmail search, default "is:unread newer_than:2d"' }, max: { type: 'integer' } } } }
+];
+TOOLS.push({ name: 'control_music', description: 'Control whatever music is playing on his PC (Apple Music, Spotify, YouTube...) through his Dynamic Island app: play, pause, skip, previous, set volume, mute, or check what is playing. Cannot pick a specific song.',
+  input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['status','play','pause','playpause','next','previous','volume','mute','unmute'] }, level: { type: 'integer', description: 'Volume 0-100, only for action=volume' } }, required: ['action'] } });
+TOOLS.push({ name: 'music_library', description: "Play something from his Apple Music library (a playlist, album, or song by name), turn shuffle/repeat on or off, or open his Now Playing screen. Use this for 'play X'. For pause/skip/volume use control_music.",
+  input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['play_playlist','play_album','play_song','play_any','shuffle_on','shuffle_off','repeat_one','repeat_all','repeat_off','open_player'] }, name: { type: 'string', description: 'Name of the playlist, album or song' } }, required: ['action'] } });
+TOOLS.push({ name: 'open_app', description: 'Open a desktop app on his PC by name, e.g. "Apple Music", "Discord", "Word", "Excel", "File Explorer", "Calculator", "Claude". Use for apps; use open_website for websites.',
+  input_schema: { type: 'object', properties: { name: { type: 'string', description: 'The app name as it appears in the Start menu' } }, required: ['name'] } });
+const WEB_SEARCH = { type: 'web_search_20250305', name: 'web_search', max_uses: 2 };
+let webSearchOk = true;   // turned off automatically if the API rejects it
+
+const SHORTCUTS = {
+  'canvas': 'https://canvas.tamu.edu', 'gmail': 'https://mail.google.com', 'email': 'https://mail.google.com',
+  'calendar': 'https://calendar.google.com', 'google calendar': 'https://calendar.google.com',
+  'howdy': 'https://howdy.tamu.edu', 'youtube': 'https://www.youtube.com', 'apple music': 'https://music.apple.com',
+  'music': 'https://music.apple.com', 'spotify': 'https://open.spotify.com', 'google drive': 'https://drive.google.com',
+  'drive': 'https://drive.google.com', 'claude': 'https://claude.ai'
+};
+/* ---- ATLAS HELPER: a small program on this PC (atlas-helper.ps1) that opens
+   REAL apps and REAL Chrome windows. If it isn't running, the assistant falls
+   back to opening tabs itself like before. ---- */
+const HELPER = 'http://localhost:48724';
+async function helper(path, body){
+  let r;
+  try {
+    r = await fetch(HELPER + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  } catch (e) { return null; }   // helper not running
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.ok) throw new Error(d.error || ('helper error ' + r.status));
+  return d;
+}
+async function openApp({ name }){
+  try {
+    const d = await helper('/open-app', { name });
+    if (!d) return "I can't open apps right now: the Atlas helper isn't running on this PC.";
+    return 'Opened ' + d.opened + '.';
+  } catch (e) { return e.message; }
+}
+
+async function openWebsite({ target }){
+  const t = (target || '').trim(), key = t.toLowerCase();
+  let url = SHORTCUTS[key];
+  if (!url && /^[\w-]+(\.[\w-]+)+(\/.*)?$/.test(t)) url = 'https://' + t;
+  if (!url && /^https?:\/\//.test(t)) url = t;
+  if (!url) url = 'https://www.google.com/search?q=' + encodeURIComponent(t);
+  try { if (await helper('/open-url', { urls: [url] })) return 'Opened ' + url + ' in Chrome.'; } catch (e) {}
+  const w = window.open(url, '_blank');
+  return w ? 'Opened ' + url : 'The browser blocked the new tab. Tell him to allow pop-ups for this site (icon at the right end of the address bar).';
+}
+
+let timers = [];
+function setTimer({ minutes, label }){
+  const m = Number(minutes);
+  if (!(m > 0) || m > 24 * 60) return 'Invalid timer length.';
+  const lbl = label || 'Timer';
+  const id = setTimeout(() => {
+    timers = timers.filter(x => x.id !== id);
+    speak(`${lbl} is done.`);
+    try { if (Notification.permission === 'granted') new Notification(lbl + ' is done'); } catch(e){}
+  }, m * 60000);
+  timers.push({ id, lbl, end: Date.now() + m * 60000 });
+  try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch(e){}
+  return `Timer set: ${lbl}, ${m} minutes. (Timers reset if the window is closed or refreshed.)`;
+}
+
+const WMO = {0:'clear',1:'mostly clear',2:'partly cloudy',3:'overcast',45:'fog',48:'fog',51:'light drizzle',53:'drizzle',55:'heavy drizzle',61:'light rain',63:'rain',65:'heavy rain',71:'light snow',73:'snow',75:'heavy snow',80:'rain showers',81:'rain showers',82:'heavy showers',95:'thunderstorms',96:'thunderstorms with hail',99:'thunderstorms with hail'};
+async function getWeather({ location }){
+  const place = (location || S.homeCity || 'College Station, TX').trim();
+  const name = place.split(',')[0].trim();
+  const g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&language=en&format=json&name=' + encodeURIComponent(name))).json();
+  if (!g.results || !g.results.length) return 'Could not find that location: ' + place;
+  const region = (place.split(',')[1] || '').trim().toLowerCase();
+  const hit = g.results.find(r => region && ((r.admin1 || '').toLowerCase().startsWith(region) || (r.country_code || '').toLowerCase() === region)) ||
+              g.results.find(r => r.country_code === 'US') || g.results[0];
+  const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${hit.latitude}&longitude=${hit.longitude}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=3`)).json();
+  const c = w.current, d = w.daily;
+  const days = d.time.map((t, i) => `${i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : t}: ${WMO[d.weather_code[i]] || 'mixed'}, high ${Math.round(d.temperature_2m_max[i])}F, low ${Math.round(d.temperature_2m_min[i])}F, ${d.precipitation_probability_max[i]}% chance of rain`).join('; ');
+  return `${hit.name}, ${hit.admin1 || hit.country}: now ${Math.round(c.temperature_2m)}F (feels ${Math.round(c.apparent_temperature)}F), ${WMO[c.weather_code] || 'mixed'}, wind ${Math.round(c.wind_speed_10m)} mph. ${days}.`;
+}
+
+/* ---- Google (read-only Calendar + Gmail) ---- */
+const G_SCOPES = 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/gmail.readonly';
+let gTok = null, gClient = null;
+try { gTok = JSON.parse(localStorage.getItem('assistant.gtoken') || 'null'); } catch(e){}
+function gValid(){ return gTok && gTok.exp > Date.now() + 60000; }
+function updateGState(){
+  const el = document.getElementById('gState'); if (!el) return;
+  el.textContent = !S.gClientId ? 'Not set up. Paste a Google Client ID first.' : gValid() ? 'Connected (read-only).' : 'Not connected. Click Connect Google.';
+}
+function loadGis(){
+  return new Promise((res, rej) => {
+    if (window.google && google.accounts && google.accounts.oauth2) return res();
+    const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client';
+    sc.onload = () => res(); sc.onerror = () => rej(new Error('Could not load Google sign-in.'));
+    document.head.appendChild(sc);
+  });
+}
+async function gConnect(interactive){
+  if (!S.gClientId) throw new Error('Google is not set up. Paste the Google Client ID in the gear settings.');
+  await loadGis();
+  return new Promise((res, rej) => {
+    gClient = google.accounts.oauth2.initTokenClient({
+      client_id: S.gClientId, scope: G_SCOPES,
+      callback: r => {
+        if (r.error){ rej(new Error('Google sign-in failed: ' + r.error)); return; }
+        gTok = { t: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 };
+        try { localStorage.setItem('assistant.gtoken', JSON.stringify(gTok)); } catch(e){}
+        updateGState(); res(gTok.t);
+      },
+      error_callback: e => rej(new Error('Google sign-in was closed or blocked (' + (e && e.type) + ').'))
+    });
+    gClient.requestAccessToken({ prompt: interactive ? 'consent' : '' });
+  });
+}
+async function gFetch(url){
+  if (!gValid()){
+    try { await gConnect(false); }
+    catch(e){ throw new Error('Google is not connected. Tell him to click Connect Google in the gear settings.'); }
+  }
+  const r = await fetch(url, { headers: { Authorization: 'Bearer ' + gTok.t } });
+  if (r.status === 401){ gTok = null; throw new Error('Google access expired. Tell him to click Connect Google in the gear settings.'); }
+  if (!r.ok) throw new Error('Google returned error ' + r.status + '.');
+  return r.json();
+}
+async function getCalendar({ days_ahead }){
+  const n = Math.max(1, Math.min(14, Number(days_ahead) || 1));
+  const start = new Date(); const end = new Date(); end.setHours(23, 59, 59, 0); end.setDate(end.getDate() + n - 1);
+  const data = await gFetch('https://www.googleapis.com/calendar/v3/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=15&timeMin=' + encodeURIComponent(start.toISOString()) + '&timeMax=' + encodeURIComponent(end.toISOString()));
+  const items = data.items || [];
+  if (!items.length) return 'No events in that range.';
+  return items.map(e => {
+    const st = e.start.dateTime ? new Date(e.start.dateTime).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : (e.start.date + ' (all day)');
+    return `${st}: ${e.summary || '(no title)'}${e.location ? ' at ' + e.location : ''}`;
+  }).join('\n');
+}
+async function getEmails({ query, max }){
+  const q = query || 'is:unread newer_than:2d';
+  const n = Math.max(1, Math.min(10, Number(max) || 5));
+  const list = await gFetch('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=' + n + '&q=' + encodeURIComponent(q));
+  const msgs = list.messages || [];
+  if (!msgs.length) return 'No emails match "' + q + '".';
+  const out = [];
+  for (const m of msgs){
+    const d = await gFetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/' + m.id + '?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date');
+    const h = n => ((d.payload && d.payload.headers) || []).find(x => x.name === n)?.value || '';
+    out.push(`From ${h('From').replace(/<.*>/, '').trim()}: "${h('Subject')}" (${h('Date').slice(0, 16)}) ${d.snippet || ''}`.slice(0, 300));
+  }
+  return out.join('\n');
+}
+
+
+/* ---- Music control through the Dynamic Island bridge (runs on this PC) ---- */
+const BRIDGE = 'http://localhost:48723';
+async function bridge(action, level){
+  const path = action === 'status' ? '/status' : action === 'volume' ? '/volume?level=' + Math.max(0, Math.min(100, Number(level) || 0)) : '/' + action;
+  let r;
+  try {
+    r = await fetch(BRIDGE + path, action === 'status' ? {} : { method: 'POST', body: '' });
+  } catch (e) {
+    throw new Error("I can't reach the Dynamic Island. Make sure it's running, and if Chrome asked about access to apps on this device, allow it.");
+  }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.ok) throw new Error('The Dynamic Island refused that: ' + (d.error || r.status));
+  return d;
+}
+function describeMusic(d){
+  if (!d.title) return 'Nothing is playing right now.';
+  return `${d.playing ? 'Playing' : 'Paused'}: ${d.title}${d.artist ? ' by ' + d.artist : ''}. Volume ${d.volume ?? '?'}%${d.muted ? ', muted' : ''}.`;
+}
+async function controlMusic({ action, level }){
+  const d = await bridge(action, level);
+  return describeMusic(d);
+}
+// Quick music commands handled instantly (no API cost)
+async function quickMusic(text){
+  const t = text.toLowerCase().replace(/[.!?,]/g, '').trim();
+  let a = null, lvl;
+  if (/^(pause|stop)( the)?( music| song| it)?$/.test(t)) a = 'pause';
+  else if (/^(play|resume|unpause)( the)?( music| song| it)?$/.test(t)) a = 'play';
+  else if (/^(skip|next)( this)?( song| track| one)?$/.test(t) || /^skip (this|the) (song|track)$/.test(t)) a = 'next';
+  else if (/^(previous|go back|last|back)( song| track| one)?$/.test(t)) a = 'previous';
+  else if (/^(mute|unmute)( the)?( music| sound| volume)?$/.test(t)) a = t.startsWith('unmute') ? 'unmute' : 'mute';
+  else if (/^what('s| is) (playing|this song)$/.test(t)) a = 'status';
+  else { const m = t.match(/^(?:set )?(?:the )?volume (?:to )?(\d{1,3})(?: percent| %)?$/); if (m){ a = 'volume'; lvl = Number(m[1]); } }
+  if (!a) return null;
+  try {
+    let d;
+    try { d = await bridge(a, lvl); }
+    catch (islandErr) {
+      // Dynamic Island not running: use the Apple Music extension for play/pause/skip instead
+      const map = { play: 'toggle', pause: 'toggle', next: 'next', previous: 'prev' };
+      if (!extReady || !(a in map || a === 'status')) throw islandErr;
+      let st = await extState();
+      if (a === 'status') return st.title ? `${st.playing ? 'Playing' : 'Paused'}: ${st.title}${st.artist ? ' by ' + st.artist : ''}.` : 'Nothing is playing right now.';
+      if ((a === 'play' && st.playing) || (a === 'pause' && !st.playing)) return a === 'play' ? 'Already playing.' : 'Already paused.';
+      await ext({ type: 'cmd', a: map[a] });
+      await new Promise(r => setTimeout(r, 500));
+      st = await extState();
+      d = { title: st.title, artist: st.artist, volume: null };
+    }
+    if (a === 'status') return describeMusic(d);
+    if (a === 'next' || a === 'previous') return d.title ? `Now playing ${d.title}${d.artist ? ' by ' + d.artist : ''}.` : 'Skipped.';
+    if (a === 'volume') return `Volume set to ${d.volume ?? lvl} percent.`;
+    return { play: 'Playing.', pause: 'Paused.', mute: 'Muted.', unmute: 'Unmuted.' }[a];
+  } catch (e) { return e.message; }
+}
+
+
+/* ---- Apple Music library control through the Now Playing extension ---- */
+let extReady = false, extRid = 0;
+const MY_ORIGIN = location.protocol === 'file:' ? '*' : location.origin;   // local file copy has no origin
+const extWaiting = {};
+window.addEventListener('message', e => {
+  if (e.source !== window || !e.data) return;
+  if (e.data.__jv === 'hello') extReady = true;
+  if (e.data.__jv === 'res' && extWaiting[e.data.rid]){ extWaiting[e.data.rid](e.data.res); delete extWaiting[e.data.rid]; }
+});
+window.postMessage({ __jv: 'ping' }, MY_ORIGIN);
+function ext(msg, timeout = 6000){
+  return new Promise((resolve, reject) => {
+    if (!extReady) return reject(new Error("The Now Playing extension isn't connected. Reload it in chrome://extensions, then refresh me."));
+    const rid = ++extRid;
+    const t = setTimeout(() => { delete extWaiting[rid]; reject(new Error('The music extension took too long to answer.')); }, timeout);
+    extWaiting[rid] = res => { clearTimeout(t); res && res.ok === false ? reject(new Error(res.error || 'Music extension error')) : resolve(res); };
+    window.postMessage({ __jv: 'req', rid, msg }, MY_ORIGIN);
+  });
+}
+async function extState(){
+  const r = await ext({ type: 'getState' });
+  if (!r.appleMusicOpen) throw new Error('Apple Music isn’t open. Open the Apple Music web player first.');
+  return r.state || {};
+}
+const norm = t => (t || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+function bestMatch(items, name){
+  const n = norm(name);
+  if (!items || !items.length) return null;
+  return items.find(i => norm(i.name) === n) || items.find(i => norm(i.name).startsWith(n)) ||
+         items.find(i => norm(i.name).includes(n)) || items[0];
+}
+async function playFromLibrary(kind, name){
+  await extState();
+  const r = await ext({ type: 'req', q: { kind: 'search', term: name } }, 10000);
+  const d = r.data || {};
+  const pools = kind === 'playlist' ? [['playlists','library-playlists']] : kind === 'album' ? [['albums','library-albums']] : kind === 'song' ? [['songs','library-songs']]
+              : [['playlists','library-playlists'], ['albums','library-albums'], ['songs','library-songs']];
+  for (const [key, type] of pools){
+    const hit = bestMatch(d[key], name);
+    if (hit){
+      await ext({ type: 'req', q: { kind: 'play', type: hit.type || type, id: hit.id } }, 10000);
+      const what = type === 'library-playlists' ? 'playlist' : type === 'library-albums' ? 'album' : 'song';
+      return `Playing ${hit.name}${hit.artist && what !== 'playlist' ? ' by ' + hit.artist : ''}${what === 'playlist' ? ' playlist' : ''}.`;
+    }
+  }
+  return `I couldn't find "${name}" in your Apple Music library.`;
+}
+async function setShuffle(on){
+  const st = await extState();
+  if (!!st.shuffle !== on) await ext({ type: 'cmd', a: 'shuffle' });
+  return on ? 'Shuffle on.' : 'Shuffle off.';
+}
+async function setRepeat(mode){   // 0 off, 1 one, 2 all
+  let st = await extState();
+  for (let i = 0; i < 3 && (Number(st.repeat) || 0) !== mode; i++){
+    await ext({ type: 'cmd', a: 'repeat' });
+    await new Promise(r => setTimeout(r, 400));
+    st = await extState();
+  }
+  return mode === 0 ? 'Repeat off.' : mode === 1 ? 'Repeating this song.' : 'Repeating all.';
+}
+async function musicLibrary({ action, name }){
+  if (action === 'open_player'){ await ext({ type: 'open' }); return 'Opened the Now Playing screen.'; }
+  if (action === 'shuffle_on') return setShuffle(true);
+  if (action === 'shuffle_off') return setShuffle(false);
+  if (action === 'repeat_one') return setRepeat(1);
+  if (action === 'repeat_all') return setRepeat(2);
+  if (action === 'repeat_off') return setRepeat(0);
+  if (!name) return 'Tell me what to play.';
+  return playFromLibrary(action.replace('play_', ''), name);
+}
+// Quick library commands (no API cost)
+async function quickLibrary(text){
+  const t = text.toLowerCase().replace(/[.!?,]/g, '').trim();
+  let m;
+  try {
+    if (/^(open|show|pull up)( my| the)? (music|now playing)( player| screen)?$/.test(t)) return await musicLibrary({ action: 'open_player' });
+    if (/^(turn )?shuffle( on)?$/.test(t) || /^turn on shuffle$/.test(t)) return await setShuffle(true);
+    if (/^(turn )?shuffle off$/.test(t) || /^turn off shuffle$/.test(t)) return await setShuffle(false);
+    if (/^(repeat|loop) (this|the) song$/.test(t)) return await setRepeat(1);
+    if (/^(turn )?repeat off$/.test(t) || /^stop repeating$/.test(t)) return await setRepeat(0);
+    if ((m = t.match(/^play (?:my |the )?(.+?) playlist$/)) || (m = t.match(/^play (?:my |the )?playlist (.+)$/))) return await playFromLibrary('playlist', m[1]);
+    if ((m = t.match(/^play (?:the )?album (.+)$/)) || (m = t.match(/^play (?:the )?(.+?) album$/))) return await playFromLibrary('album', m[1]);
+    if ((m = t.match(/^play (?:the )?song (.+)$/))) return await playFromLibrary('song', m[1]);
+  } catch (e) { return e.message; }
+  return null;
+}
+
+async function runTool(name, input){
+  setStatus({ open_website: 'Opening…', set_timer: 'Setting timer…', get_weather: 'Checking the weather…',
+              get_calendar_events: 'Checking your calendar…', get_recent_emails: 'Checking your email…' }[name] || 'Working…');
+  try {
+    if (name === 'open_website') return await openWebsite(input);
+    if (name === 'open_app') return await openApp(input);
+    if (name === 'set_timer') return setTimer(input);
+    if (name === 'get_weather') return await getWeather(input);
+    if (name === 'get_calendar_events') return await getCalendar(input);
+    if (name === 'get_recent_emails') return await getEmails(input);
+    if (name === 'control_music') return await controlMusic(input);
+    if (name === 'music_library') return await musicLibrary(input);
+    return 'Unknown tool.';
+  } catch (e) { return 'Error: ' + e.message; }
+}
+
+function apiErrorText(body){
+  try { return (JSON.parse(body).error || {}).message || body; } catch (e) { return String(body).slice(0, 200); }
+}
+// The model's private "thinking" from earlier questions is tied to the exact instructions
+// it was made with, so we drop it from past turns before sending the conversation again.
+function stripThinking(msgs){
+  return msgs.map(m => {
+    if (m.role !== 'assistant' || typeof m.content === 'string') return m;
+    const kept = m.content.filter(c => c.type !== 'thinking' && c.type !== 'redacted_thinking');
+    return { role: 'assistant', content: kept.length ? kept : [{ type: 'text', text: '(no reply)' }] };
+  });
+}
+async function callClaude(messages, system){
+  const tools = webSearchOk ? TOOLS.concat([WEB_SEARCH]) : TOOLS;
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': S.claudeKey, 'anthropic-version': '2023-06-01',
+               'anthropic-dangerous-direct-browser-access': 'true', 'content-type': 'application/json' },
+    body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 500, system, tools, messages })
+  });
+  if (res.status === 400 && webSearchOk){
+    const body = await res.text();
+    if (/web_search/i.test(body)){ webSearchOk = false; return callClaude(messages, system); }   // search not available: carry on without it
+    throw Object.assign(new Error(apiErrorText(body)), { status: 400 });
+  }
+  if (!res.ok) throw Object.assign(new Error(apiErrorText(await res.text())), { status: res.status });
+  return res.json();
+}
+
+async function askClaude(userText){
+  if (!S.claudeKey){ return "I don't have a Claude API key yet. Add one in the gear settings."; }
+  history.push({ role: 'user', content: userText });
+  // keep it short, and make sure we start on a plain user message
+  while (history.length > 12 || (history.length && (history[0].role !== 'user' || typeof history[0].content !== 'string'))) history.shift();
+  const startLen = history.length;
+  // earlier turns: remove their thinking blocks (they'd be rejected)
+  history = stripThinking(history.slice(0, startLen - 1)).concat(history.slice(startLen - 1));
+  const system = personality();   // same instructions for every step of this question
+  try {
+    for (let step = 0; step < 5; step++){
+      const data = await callClaude(history, system);
+      history.push({ role: 'assistant', content: data.content });
+      if (data.stop_reason === 'tool_use'){
+        const results = [];
+        for (const block of data.content){
+          if (block.type === 'tool_use') results.push({ type: 'tool_result', tool_use_id: block.id, content: String(await runTool(block.name, block.input || {})) });
+        }
+        history.push({ role: 'user', content: results });
+        continue;
+      }
+      if (data.stop_reason === 'pause_turn') continue;   // web search still working
+      setStatus(listenLabel());
+      const reply = (data.content || []).filter(c => c.type === 'text').map(c => c.text).join(' ').replace(/\s+/g, ' ').trim();
+      return reply || 'Done.';
+    }
+    return 'That took too many steps. Try asking more simply.';
+  } catch (e) {
+    history.splice(startLen - 1);   // forget the failed turn
+    setStatus(listenLabel());
+    if (e.status === 401) return 'My Claude API key was rejected. Check it in the gear settings.';
+    console.warn('[assistant] Claude API error', e.status, e.message);
+    if (e.status === 402 || /credit|billing|balance/i.test(e.message)) return 'The Claude API says you are out of API credits.';
+    if (e.status === 400) return 'The Claude API rejected that request: ' + e.message.slice(0, 120);
+    if (e.status === 429) return 'Too many requests or no credits left. Try again in a minute.';
+    if (e.status) return 'The Claude API returned error ' + e.status + '.';
+    throw e;
+  }
+}
+
+// "set humor to 60%" is handled here directly (no API cost) and saved permanently.
+function handleDial(text){
+  const m = text.toLowerCase().match(/set (humor|humour|bluntness|honesty) (?:level )?to (\d{1,3})/);
+  if (!m) return null;
+  const v = Math.max(0, Math.min(100, Number(m[2])));
+  if (m[1].startsWith('hum')) S.humor = v; else S.blunt = v;
+  saveSettings();
+  const which = m[1].startsWith('hum') ? 'Humor' : 'Bluntness';
+  return `${which} set to ${v} percent. Saved.`;
+}
+
+/* ---- PROTOCOLS: say "[wake word], daddy's home" or "run daddy's home protocol" ----
+   Each one runs instantly with no API cost. To add your own, copy a block below:
+   match = the words to listen for, say = what it says, open = the tabs it opens. */
+const PROTOCOLS = [
+  { name: "Daddy's home",
+    match: /dadd(y|ie)'?s? home/i,
+    say: "Welcome back. Canvas, Claude, and Gmail are open. Try to be productive.",
+    open: [ { id: 'canvas', url: 'https://canvas.tamu.edu' }, { id: 'claude', url: 'https://claude.ai' }, { id: 'gmail', url: 'https://mail.google.com' } ],
+    apps: [] }   // desktop apps to open too, by Start-menu name, e.g. apps: ['Apple Music', 'Discord']
+];
+/* ---- Multi-monitor placement (Chrome's window management permission) ---- */
+function screenKey(sc){ return [sc.label || 'screen', sc.left, sc.top, sc.width, sc.height].join('|'); }
+async function getScreens(ask){
+  if (!('getScreenDetails' in window)) return null;
+  try {
+    if (!ask){
+      const st = await navigator.permissions.query({ name: 'window-management' });
+      if (st.state !== 'granted') return null;
+    }
+    const d = await window.getScreenDetails();
+    return d.screens;
+  } catch (e) { return null; }
+}
+function describeScreen(sc, all){
+  const sorted = all.slice().sort((a, b) => a.left - b.left);
+  const pos = sorted.length === 1 ? '' : sorted.indexOf(sc) === 0 ? 'left' : sorted.indexOf(sc) === sorted.length - 1 ? 'right' : 'middle';
+  return `${sc.isPrimary ? 'Main display' : (sc.isInternal ? 'Laptop screen' : 'Monitor')}${pos ? ' (' + pos + ')' : ''} · ${sc.width}×${sc.height}`;
+}
+function defaultScreenMap(all){
+  const map = {};
+  const prim = all.find(x => x.isPrimary) || all[0];
+  const rest = all.filter(x => x !== prim).sort((a, b) => a.left - b.left);
+  map.canvas = screenKey(prim);
+  if (rest.length >= 2){ map.claude = screenKey(rest[0]); map.gmail = screenKey(rest[rest.length - 1]); }
+  else if (rest.length === 1){ map.claude = screenKey(rest[0]); map.gmail = screenKey(rest[0]); }
+  return map;
+}
+
+async function runProtocol(text){
+  const pr = PROTOCOLS.find(x => x.match.test(text));
+  if (!pr) return null;
+  // Preferred: the Atlas helper opens a real Chrome window with all the tabs, plus any apps
+  try {
+    const d = await helper('/open-url', { urls: pr.open.map(x => x.url), newWindow: true });
+    if (d){
+      const missed = [];
+      for (const a of (pr.apps || [])){ try { await helper('/open-app', { name: a }); } catch (e) { missed.push(a); } }
+      return pr.say + (missed.length ? ` I couldn't find ${missed.join(' or ')} in your Start menu.` : '');
+    }
+  } catch (e) { /* helper had a problem: fall back to opening tabs below */ }
+  const screens = await getScreens(false);
+  const byKey = {}; (screens || []).forEach(sc => byKey[screenKey(sc)] = sc);
+  const multi = screens && screens.length > 1;
+  let blocked = 0;
+  for (const item of pr.open){
+    const sc = multi ? byKey[(S.screenMap || {})[item.id]] : null;
+    const w = sc
+      ? window.open(item.url, '_blank', `left=${sc.availLeft},top=${sc.availTop},width=${sc.availWidth},height=${sc.availHeight}`)
+      : window.open(item.url, '_blank');
+    if (!w) blocked++;
+  }
+  if (blocked) return `${pr.name} protocol ran, but the browser blocked ${blocked} window${blocked > 1 ? 's' : ''}. Allow pop-ups for this site in the address bar.`;
+  if (multi && !Object.keys(S.screenMap || {}).length) return pr.say + ' Set up your screens in the gear settings so each one lands on the right monitor.';
+  return pr.say;
+}
+
+async function handleRequest(text){
+  text = text.trim();
+  if (!text) return;
+  setStatus('Thinking…');
+  showWords('“' + text + '”', true);
+  let reply = (await runProtocol(text)) || (await quickLibrary(text)) || (await quickMusic(text)) || handleDial(text);
+  try { if (!reply) reply = await askClaude(text); }
+  catch (e) { reply = "I can't reach the Claude API right now. Check your internet."; }
+  setStatus(listenLabel());
+  speak(reply);
+}
+
+/* ---- Wake-word listening (Edge/Chrome built-in speech recognition) ---- */
+const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, recOn = false, paused = false, awaitingCommand = false, awaitTimer = null;
+
+function listenLabel(){
+  if (!S.listen) return 'System online';
+  if (!Rec) return 'System online · voice input not supported here';
+  return wakeName() ? `Listening for “${wakeName()}”` : 'Set a name or wake word to listen';
+}
+
+function normalize(t){ return t.toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+
+function onHeard(transcript){
+  const t = normalize(transcript), w = normalize(wakeName());
+  if (awaitingCommand){
+    awaitingCommand = false; clearTimeout(awaitTimer);
+    handleRequest(transcript); return;
+  }
+  if (!w) return;
+  const i = t.indexOf(w);
+  if (i === -1) return;
+  const after = t.slice(i + w.length).trim();
+  if (after.length > 1){ handleRequest(after); }
+  else {
+    // just the name: wait a few seconds for the question
+    awaitingCommand = true; setStatus('Listening…'); energy = 1;
+    clearTimeout(awaitTimer);
+    awaitTimer = setTimeout(() => { awaitingCommand = false; setStatus(listenLabel()); }, 8000);
+  }
+}
+
+function startListening(){
+  setStatus(listenLabel());
+  if (!S.listen || !Rec || !wakeName()){ stopListening(); return; }
+  if (rec) return;
+  rec = new Rec();
+  rec.lang = 'en-US'; rec.continuous = true; rec.interimResults = false;
+  rec.onresult = e => {
+    for (let k = e.resultIndex; k < e.results.length; k++){
+      if (e.results[k].isFinal) onHeard(e.results[k][0].transcript);
+    }
+  };
+  rec.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){
+      S.listen = false; rec = null; recOn = false;
+      setStatus('Microphone blocked · allow it in the address bar, then turn listening back on');
+    }
+  };
+  rec.onend = () => {   // the browser stops after silence; start again unless paused
+    recOn = false;
+    if (rec && S.listen && !paused) setTimeout(() => { try { rec.start(); recOn = true; } catch(e){} }, 300);
+  };
+  try { rec.start(); recOn = true; } catch(e){}
+}
+function stopListening(){
+  if (rec){ const r = rec; rec = null; try { r.onend = null; r.abort(); } catch(e){} }
+  recOn = false;
+}
+// don't listen while it's talking, so it doesn't hear itself
+function pauseListening(){ paused = true; if (rec && recOn){ try { rec.abort(); } catch(e){} } }
+function resumeListening(){
+  paused = false;
+  if (rec && S.listen && !recOn) setTimeout(() => { try { rec.start(); recOn = true; } catch(e){} }, 400);
+}
+
+/* Push-to-talk backup: press T (or say the wake word) to ask something */
+document.addEventListener('keydown', e => {
+  if (document.getElementById('settings').classList.contains('show')) return;
+  if (e.key === 't' || e.key === 'T'){
+    if (!rec) { S.listen = true; startListening(); }
+    awaitingCommand = true; setStatus('Listening…'); energy = 1;
+    clearTimeout(awaitTimer);
+    awaitTimer = setTimeout(() => { awaitingCommand = false; setStatus(listenLabel()); }, 8000);
+  }
+});
+
+/* ---- On startup: greet out loud. If sound is blocked, show WAKE. ---- */
+if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+voicesReady().then(() => setTimeout(() => { startListening(); speak(greetingText(), showWake); }, 600));
+</script>
 </body>
 </html>
